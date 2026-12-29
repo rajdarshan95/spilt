@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TripSplit — Obsidian Luxury Expense Splitter</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <!-- Dynamic Multi-Scene Background -->
+    <div class="scene-stage" aria-hidden="true">
+      <div
+        class="scene-layer active"
+        data-scene="coastal"
+        style="background-image: url('/static/images/scene_coastal.jpg')"
+      ></div>
+      <div
+        class="scene-layer"
+        data-scene="alpine"
+        style="background-image: url('/static/images/scene_alpine.jpg')"
+      ></div>
+      <div
+        class="scene-layer"
+        data-scene="metropolis"
+        style="background-image: url('/static/images/scene_metropolis.jpg')"
+      ></div>
+      <div class="scene-vignette"></div>
+      <div class="scene-grid"></div>
+    </div>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">₹</div>
+          <div>
+            <h1>TripSplit</h1>
+            <p class="subtitle">Obsidian Luxury · Group Ledger</p>
+          </div>
+        </div>
+
+        <div class="scene-switcher" role="group" aria-label="Background scene">
+          <button type="button" class="scene-pill active" data-scene-btn="auto">Auto</button>
+          <button type="button" class="scene-pill" data-scene-btn="coastal">Coast</button>
+          <button type="button" class="scene-pill" data-scene-btn="alpine">Alpine</button>
+          <button type="button" class="scene-pill" data-scene-btn="metropolis">Skyline</button>
+        </div>
+
+        <div class="topbar-actions">
+          <select id="trip-select" class="trip-select" aria-label="Select trip"></select>
+          <button id="new-trip-btn" class="btn btn-gold" type="button">+ New Trip</button>
+          <button id="export-csv-btn" class="btn btn-glass" type="button" disabled>
+            Export CSV
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- Create Trip inline drawer -->
+      <section id="create-trip-panel" class="card spotlight create-trip-panel hidden">
+        <div class="panel-header">
+          <h2>Create a New Trip / Group</h2>
+          <button id="cancel-trip-btn" class="btn btn-ghost btn-sm" type="button">Cancel</button>
+        </div>
+        <form id="create-trip-form" class="inline-form">
+          <input
+            id="trip-name-input"
+            type="text"
+            placeholder="e.g., Goa Weekend, Ladakh Roadtrip, Flatmates April"
+            maxlength="100"
+            required
+          />
+          <button class="btn btn-gold" type="submit">Create Trip</button>
+        </form>
+      </section>
+
+      <!-- Empty state when no trip exists -->
+      <section id="empty-state" class="card spotlight empty-state hidden">
+        <div class="empty-orbit" aria-hidden="true">
+          <span>✦</span>
+        </div>
+        <h2>Begin Your Journey</h2>
+        <p>
+          Launch a trip ledger to split expenses across single or multiple payers, track the live
+          Top-3 podium leaderboard, and settle balances effortlessly.
+        </p>
+        <form id="empty-create-trip-form" class="inline-form empty-form">
+          <input
+            id="empty-trip-name-input"
+            type="text"
+            placeholder="Trip name (e.g., Goa Trip)"
+            maxlength="100"
+            required
+          />
+          <button class="btn btn-gold" type="submit">Create First Trip</button>
+        </form>
+      </section>
+
+      <!-- Active trip workspace -->
+      <div id="trip-workspace" class="hidden">
+        <!-- Hero Command Banner -->
+        <section class="card spotlight hero-banner">
+          <div class="hero-left">
+            <span class="hero-kicker">
+              <span class="live-dot" aria-hidden="true"></span>
+              Active Trip Ledger
+            </span>
+            <h2 id="active-trip-name">Trip</h2>
+            <p id="active-trip-meta" class="hero-meta"></p>
+            <div id="hero-crown-pill" class="hero-crown-pill hidden">
+              <span aria-hidden="true">👑</span>
+              <span id="hero-crown-text">Top Spender</span>
+            </div>
+          </div>
+
+          <div class="hero-right">
+            <div class="hero-total-box">
+              <span class="hero-total-label">Total Trip Spend</span>
+              <strong id="stat-total" class="hero-total-value">₹0.00</strong>
+            </div>
+            <button id="delete-trip-btn" class="btn btn-danger-glass btn-sm" type="button">
+              Delete Trip
+            </button>
+          </div>
+        </section>
+
+        <!-- Smoked-Glass Bento KPI Strip -->
+        <section class="stats-grid">
+          <article class="card spotlight stat-card">
+            <span class="stat-icon stat-icon-teal" aria-hidden="true">👥</span>
+            <div>
+              <span class="stat-label">Members</span>
+              <strong id="stat-members" class="stat-value">0</strong>
+            </div>
+          </article>
+          <article class="card spotlight stat-card">
+            <span class="stat-icon stat-icon-gold" aria-hidden="true">🧾</span>
+            <div>
+              <span class="stat-label">Expenses</span>
+              <strong id="stat-expenses" class="stat-value">0</strong>
+            </div>
+          </article>
+          <article class="card spotlight stat-card">
+            <span class="stat-icon stat-icon-cyan" aria-hidden="true">⚡</span>
+            <div>
+              <span class="stat-label">Transfers</span>
+              <strong id="stat-settlements" class="stat-value">0</strong>
+            </div>
+          </article>
+          <article class="card spotlight stat-card">
+            <span class="stat-icon stat-icon-silver" aria-hidden="true">◈</span>
+            <div>
+              <span class="stat-label">Avg / Member</span>
+              <strong id="stat-average" class="stat-value">₹0.00</strong>
+            </div>
+          </article>
+        </section>
+
+        <!-- Futuristic Top-3 Podium + Holographic Donut + Ranked Leaderboard -->
+        <section class="card spotlight leaderboard-card">
+          <div class="panel-header leaderboard-header">
+            <div>
+              <div class="title-with-dot">
+                <span class="live-dot" aria-hidden="true"></span>
+                <h3>Spending Leaderboard</h3>
+              </div>
+              <p class="card-subtitle">
+                Live podium ranking &amp; holographic share breakdown
+              </p>
+            </div>
+            <div class="segmented-control" role="tablist" aria-label="Leaderboard metric">
+              <button
+                type="button"
+                class="seg-btn active"
+                data-lb-mode="paid"
+                role="tab"
+                aria-selected="true"
+              >
+                Paid Out
+              </button>
+              <button
+                type="button"
+                class="seg-btn"
+                data-lb-mode="share"
+                role="tab"
+                aria-selected="false"
+              >
+                Fair Share
+              </button>
+            </div>
+          </div>
+
+          <div id="leaderboard-empty" class="leaderboard-empty">
+            Add members and log expenses to illuminate the Top-3 podium and holographic ring.
+          </div>
+
+          <div id="leaderboard-content" class="hidden">
+            <div class="lb-kpi-strip" id="lb-kpi-strip">
+              <article class="lb-kpi-tile kpi-gold">
+                <span class="lb-kpi-icon" aria-hidden="true">▲</span>
+                <div class="lb-kpi-body">
+                  <span class="lb-kpi-label">Highest Paid</span>
+                  <strong id="kpi-highest-name" class="lb-kpi-name">—</strong>
+                  <span id="kpi-highest-val" class="lb-kpi-val">₹0.00</span>
+                </div>
+              </article>
+
+              <article class="lb-kpi-tile kpi-rose">
+                <span class="lb-kpi-icon" aria-hidden="true">▼</span>
+                <div class="lb-kpi-body">
+                  <span class="lb-kpi-label">Lowest Paid</span>
+                  <strong id="kpi-lowest-name" class="lb-kpi-name">—</strong>
+                  <span id="kpi-lowest-val" class="lb-kpi-val">₹0.00</span>
+                </div>
+              </article>
+
+              <article class="lb-kpi-tile kpi-teal">
+                <span class="lb-kpi-icon" aria-hidden="true">⇄</span>
+                <div class="lb-kpi-body">
+                  <span class="lb-kpi-label">Most Transfers</span>
+                  <strong id="kpi-transfers-name" class="lb-kpi-name">—</strong>
+                  <span id="kpi-transfers-val" class="lb-kpi-val">0 transfers</span>
+                </div>
+              </article>
+            </div>
+
+            <div class="showcase-top">
+              <div id="podium-stage" class="podium-stage" aria-label="Top 3 podium"></div>
+              <div class="donut-panel">
+                <div class="donut-wrap" id="donut-chart"></div>
+              </div>
+            </div>
+            <div class="bars-divider">
+              <span>Full Rankings</span>
+            </div>
+            <div class="bars-panel" id="leaderboard-bars"></div>
+          </div>
+        </section>
+
+        <div class="layout-grid">
+          <!-- Left column: Members + Add Expense -->
+          <div class="column">
+            <section class="card spotlight">
+              <div class="panel-header">
+                <h3>Members</h3>
+                <span id="member-count-badge" class="badge">0</span>
+              </div>
+              <form id="add-member-form" class="inline-form">
+                <input
+                  id="member-name-input"
+                  type="text"
+                  placeholder="Add member name (e.g., Aarav)"
+                  maxlength="80"
+                  required
+                />
+                <button class="btn btn-teal" type="submit">Add</button>
+              </form>
+              <div id="members-list" class="members-list"></div>
+            </section>
+
+            <section class="card spotlight">
+              <div class="panel-header">
+                <h3>Add Expense</h3>
+                <span class="badge badge-gold">Single or Multi-Payer</span>
+              </div>
+              <p id="expense-prereq" class="hint hidden">
+                Add at least one member above before logging an expense.
+              </p>
+              <form id="add-expense-form" class="stack-form">
+                <div class="field">
+                  <label for="expense-desc">Description</label>
+                  <input
+                    id="expense-desc"
+                    type="text"
+                    placeholder="e.g., Dinner at Thalassa, Villa deposit"
+                    maxlength="200"
+                    required
+                  />
+                </div>
+
+                <div class="field">
+                  <label>Payment Mode</label>
+                  <div class="segmented-control seg-full" role="tablist" aria-label="Payer mode">
+                    <button
+                      type="button"
+                      class="seg-btn active"
+                      data-payer-mode="single"
+                      role="tab"
+                      aria-selected="true"
+                    >
+                      Single Payer
+                    </button>
+                    <button
+                      type="button"
+                      class="seg-btn"
+                      data-payer-mode="multi"
+                      role="tab"
+                      aria-selected="false"
+                    >
+                      Multiple Payers (2+)
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Single payer fields -->
+                <div id="single-payer-fields" class="field-row">
+                  <div class="field">
+                    <label for="expense-amount">Total Amount (₹)</label>
+                    <input
+                      id="expense-amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      placeholder="0.00"
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="expense-payer">Paid by</label>
+                    <select id="expense-payer"></select>
+                  </div>
+                </div>
+
+                <!-- Multi-payer fields -->
+                <div id="multi-payer-fields" class="multi-payer-box hidden">
+                  <div class="field">
+                    <div class="split-header">
+                      <label for="multi-total-amount">
+                        Total Expense (₹)
+                        <span class="muted">(auto-sums if blank)</span>
+                      </label>
+                      <button id="multi-split-even-btn" class="link-btn" type="button">
+                        Split evenly
+                      </button>
+                    </div>
+                    <input
+                      id="multi-total-amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      placeholder="Auto-calculated from payers below"
+                    />
+                  </div>
+
+                  <div class="multi-payers-list" id="multi-payers-list"></div>
+
+                  <div id="multi-payer-status" class="multi-status">
+                    Select 2 or more people and enter what each paid.
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="split-header">
+                    <label>Split among</label>
+                    <div class="split-toggles">
+                      <button id="select-all-btn" class="link-btn" type="button">All</button>
+                      <span class="muted">·</span>
+                      <button id="select-none-btn" class="link-btn" type="button">None</button>
+                    </div>
+                  </div>
+                  <div id="split-checkboxes" class="checkbox-grid"></div>
+                </div>
+
+                <button id="add-expense-submit" class="btn btn-gold btn-block" type="submit">
+                  Add Expense
+                </button>
+              </form>
+            </section>
+
+            <!-- Trip Pulse & Quick Split Widget (fills left column gracefully) -->
+            <section class="card spotlight pulse-card">
+              <div class="panel-header">
+                <div class="title-with-dot">
+                  <span class="live-dot" aria-hidden="true"></span>
+                  <h3>Trip Pulse</h3>
+                </div>
+                <span class="badge badge-teal">Live Insights</span>
+              </div>
+
+              <div class="pulse-insights">
+                <div class="pulse-item">
+                  <span class="pulse-label">Largest Single Expense</span>
+                  <strong id="pulse-max-desc" class="pulse-value">—</strong>
+                  <span id="pulse-max-meta" class="pulse-sub">No expenses yet</span>
+                </div>
+
+                <div class="pulse-mini-grid">
+                  <div class="pulse-mini">
+                    <span class="pulse-label">Avg Expense</span>
+                    <strong id="pulse-avg-exp" class="pulse-mini-val">₹0.00</strong>
+                  </div>
+                  <div class="pulse-mini">
+                    <span class="pulse-label">Most Active Payer</span>
+                    <strong id="pulse-active-payer" class="pulse-mini-val">—</strong>
+                  </div>
+                  <div class="pulse-mini">
+                    <span class="pulse-label">Multi-Payer Bills</span>
+                    <strong id="pulse-multi-count" class="pulse-mini-val">0</strong>
+                  </div>
+                  <div class="pulse-mini">
+                    <span class="pulse-label">Unsettled Volume</span>
+                    <strong id="pulse-unsettled" class="pulse-mini-val">₹0.00</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="bars-divider">
+                <span>Quick Split Calculator</span>
+              </div>
+
+              <div class="quick-calc">
+                <div class="quick-calc-inputs">
+                  <div class="field">
+                    <label for="calc-amount">Bill (₹)</label>
+                    <input
+                      id="calc-amount"
+                      type="number"
+                      min="0"
+                      step="1"
+                      placeholder="e.g. 2400"
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="calc-people">People</label>
+                    <input
+                      id="calc-people"
+                      type="number"
+                      min="1"
+                      step="1"
+                      value="2"
+                    />
+                  </div>
+                </div>
+                <div class="quick-calc-result">
+                  <span class="pulse-label">Each person pays</span>
+                  <strong id="calc-result" class="quick-calc-val">₹0.00</strong>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right column: Settlements + Balances + Expenses -->
+          <div class="column">
+            <section class="card spotlight">
+              <div class="panel-header">
+                <h3>Who Pays Whom</h3>
+                <span class="badge badge-teal">Minimal transfers</span>
+              </div>
+              <div id="settlements-list" class="settlements-list"></div>
+            </section>
+
+            <section class="card spotlight">
+              <div class="panel-header">
+                <h3>Net Balances</h3>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Member</th>
+                      <th class="num">Paid</th>
+                      <th class="num">Share</th>
+                      <th class="num">Net</th>
+                    </tr>
+                  </thead>
+                  <tbody id="balances-body"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card spotlight">
+              <div class="panel-header">
+                <h3>Expenses History</h3>
+                <span id="expense-count-badge" class="badge">0</span>
+              </div>
+              <div id="expenses-list" class="expenses-list"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
