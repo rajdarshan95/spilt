@@ -1,7 +1,7 @@
 """Pure balance and minimal settlement calculation logic.
 
 All arithmetic is performed in integer paise (1 INR = 100 paise) to avoid
-floating-point drift when splitting amounts like ₹100 across 3 people.
+floating-point drift when splitting amounts like ₹100 across 3 people it is also must needed thing.
 """
 
 from __future__ import annotations
