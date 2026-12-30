@@ -21,13 +21,18 @@ const PALETTE = [
   { solid: "#cbd5e1", grad: "linear-gradient(90deg, #64748b 0%, #e2e8f0 100%)" }, // platinum silver
 ];
 
+const TOKEN_STORAGE_KEY = "tripsplit_auth_token";
+
 const state = {
+  user: null,
   trips: [],
   activeTripId: null,
   detail: null,
   payerMode: "single",
   leaderboardMode: "paid",
   sceneMode: "auto", // "auto" | "coastal" | "alpine" | "metropolis"
+  activeTab: "home", // mobile tab: "home" | "settle" | "add" | "history" | "account"
+  deferredInstallPrompt: null,
   currentSceneIdx: 0,
   sceneTimer: null,
   toastTimer: null,
@@ -38,6 +43,35 @@ const state = {
 };
 
 const els = {
+  authScreen: document.getElementById("auth-screen"),
+  appShell: document.getElementById("app-shell"),
+  authError: document.getElementById("auth-error"),
+  loginForm: document.getElementById("login-form"),
+  loginEmail: document.getElementById("login-email"),
+  loginPassword: document.getElementById("login-password"),
+  loginSubmit: document.getElementById("login-submit"),
+  registerForm: document.getElementById("register-form"),
+  registerName: document.getElementById("register-name"),
+  registerEmail: document.getElementById("register-email"),
+  registerPassword: document.getElementById("register-password"),
+  registerConfirm: document.getElementById("register-confirm"),
+  registerSubmit: document.getElementById("register-submit"),
+  accountBtn: document.getElementById("account-btn"),
+  headerUserAvatar: document.getElementById("header-user-avatar"),
+  headerUserName: document.getElementById("header-user-name"),
+  accountView: document.getElementById("account-view"),
+  accountModalBackdrop: document.getElementById("account-modal-backdrop"),
+  closeAccountModalBtn: document.getElementById("close-account-modal-btn"),
+  profileAvatar: document.getElementById("profile-avatar"),
+  profileName: document.getElementById("profile-name"),
+  profileEmail: document.getElementById("profile-email"),
+  accountNewTripBtn: document.getElementById("account-new-trip-btn"),
+  accountExportCsvBtn: document.getElementById("account-export-csv-btn"),
+  installPwaBtn: document.getElementById("install-pwa-btn"),
+  changePasswordForm: document.getElementById("change-password-form"),
+  currentPassword: document.getElementById("current-password"),
+  newPassword: document.getElementById("new-password"),
+  logoutBtn: document.getElementById("logout-btn"),
   tripSelect: document.getElementById("trip-select"),
   newTripBtn: document.getElementById("new-trip-btn"),
   exportCsvBtn: document.getElementById("export-csv-btn"),
@@ -210,15 +244,117 @@ function bindSpotlights() {
 }
 
 /* =========================================================
-   API Helpers
+   API & Auth Helpers
    ========================================================= */
+function getStoredToken() {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setStoredToken(token) {
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors in private mode
+  }
+}
+
+function showAuthError(msg) {
+  if (!msg) {
+    els.authError.textContent = "";
+    els.authError.classList.add("hidden");
+    return;
+  }
+  els.authError.textContent = msg;
+  els.authError.classList.remove("hidden");
+}
+
+function setAuthMode(mode) {
+  showAuthError("");
+  document.querySelectorAll("[data-auth-mode]").forEach((btn) => {
+    const active = btn.getAttribute("data-auth-mode") === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  els.loginForm.classList.toggle("hidden", mode !== "login");
+  els.registerForm.classList.toggle("hidden", mode !== "register");
+}
+
+function renderUserProfile() {
+  const user = state.user;
+  if (!user) return;
+  const initials = getInitials(user.name || user.email);
+  if (els.headerUserAvatar) els.headerUserAvatar.textContent = initials;
+  if (els.headerUserName) els.headerUserName.textContent = user.name || user.email;
+  if (els.profileAvatar) els.profileAvatar.textContent = initials;
+  if (els.profileName) els.profileName.textContent = user.name || "User";
+  if (els.profileEmail) els.profileEmail.textContent = user.email || "";
+}
+
+function setMobileTab(tab) {
+  state.activeTab = tab;
+  document.body.setAttribute("data-active-tab", tab);
+  document.querySelectorAll("[data-mobile-tab]").forEach((btn) => {
+    const active = btn.getAttribute("data-mobile-tab") === tab;
+    btn.classList.toggle("active", active);
+    if (active) {
+      btn.setAttribute("aria-current", "page");
+    } else {
+      btn.removeAttribute("aria-current");
+    }
+  });
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function openAccountModal() {
+  if (!els.accountView || !els.accountModalBackdrop) return;
+  els.accountView.classList.add("modal-open");
+  els.accountModalBackdrop.classList.remove("hidden");
+}
+
+function closeAccountModal() {
+  if (!els.accountView || !els.accountModalBackdrop) return;
+  els.accountView.classList.remove("modal-open");
+  els.accountModalBackdrop.classList.add("hidden");
+}
+
+function showAuthenticatedApp(user) {
+  state.user = user;
+  renderUserProfile();
+  els.authScreen.classList.add("hidden");
+  els.appShell.classList.remove("hidden");
+  showAuthError("");
+}
+
+function showAuthScreen() {
+  state.user = null;
+  state.trips = [];
+  state.activeTripId = null;
+  state.detail = null;
+  closeAccountModal();
+  els.appShell.classList.add("hidden");
+  els.authScreen.classList.remove("hidden");
+}
+
 async function apiRequest(url, options = {}) {
+  const token = getStoredToken();
+  const headers = {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {}),
+  };
+
   const res = await fetch(url, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+    credentials: "same-origin",
     ...options,
+    headers,
   });
 
   if (res.status === 204) {
@@ -229,6 +365,12 @@ async function apiRequest(url, options = {}) {
   const contentType = res.headers.get("content-type") || "";
   if (contentType.includes("application/json")) {
     data = await res.json();
+  }
+
+  if (res.status === 401 && !url.startsWith("/api/auth/login") && !url.startsWith("/api/auth/register")) {
+    setStoredToken(null);
+    showAuthScreen();
+    throw new Error((data && data.detail) || "Please sign in to continue.");
   }
 
   if (!res.ok) {
@@ -933,10 +1075,39 @@ els.deleteTripBtn.addEventListener("click", async () => {
   }
 });
 
-els.exportCsvBtn.addEventListener("click", () => {
+async function handleExportCsv() {
   if (!state.activeTripId) return;
-  window.location.href = `/api/trips/${state.activeTripId}/export.csv`;
-});
+  try {
+    const token = getStoredToken();
+    const res = await fetch(`/api/trips/${state.activeTripId}/export.csv`, {
+      credentials: "same-origin",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      throw new Error("Failed to export CSV.");
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get("content-disposition") || "";
+    const match = cd.match(/filename="?([^"]+)"?/i);
+    const filename = match ? match[1] : `tripsplit_${state.activeTripId}.csv`;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showToast("CSV summary exported");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+els.exportCsvBtn.addEventListener("click", handleExportCsv);
+if (els.accountExportCsvBtn) {
+  els.accountExportCsvBtn.addEventListener("click", handleExportCsv);
+}
 
 // Leaderboard mode toggle
 document.querySelectorAll("[data-lb-mode]").forEach((btn) => {
@@ -1128,6 +1299,9 @@ els.addExpenseForm.addEventListener("submit", async (e) => {
     els.multiTotalAmount.value = "";
     await loadTrips(state.activeTripId);
     showToast("Expense added — podium updated!");
+    if (window.innerWidth <= 768) {
+      setMobileTab("home");
+    }
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -1152,9 +1326,199 @@ els.expensesList.addEventListener("click", async (e) => {
 els.calcAmount.addEventListener("input", updateQuickCalc);
 els.calcPeople.addEventListener("input", updateQuickCalc);
 
-// Boot
-bindSpotlights();
-setSceneMode("auto");
-loadTrips().catch((err) => {
-  showToast(`Failed to load trips: ${err.message}`, "error");
+// Auth mode toggle
+document.querySelectorAll("[data-auth-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    setAuthMode(btn.getAttribute("data-auth-mode"));
+  });
 });
+
+// Show/hide password buttons
+document.querySelectorAll("[data-toggle-pw]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const targetId = btn.getAttribute("data-toggle-pw");
+    const input = document.getElementById(targetId);
+    if (!input) return;
+    const isHidden = input.type === "password";
+    input.type = isHidden ? "text" : "password";
+    btn.textContent = isHidden ? "Hide" : "Show";
+  });
+});
+
+// Login form
+els.loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  showAuthError("");
+  const email = els.loginEmail.value.trim();
+  const password = els.loginPassword.value;
+  els.loginSubmit.disabled = true;
+  els.loginSubmit.textContent = "Signing in...";
+  try {
+    const data = await apiRequest("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    setStoredToken(data.token);
+    els.loginPassword.value = "";
+    showAuthenticatedApp(data.user);
+    setMobileTab("home");
+    await loadTrips();
+    showToast(`Welcome back, ${data.user.name}!`);
+  } catch (err) {
+    showAuthError(err.message);
+  } finally {
+    els.loginSubmit.disabled = false;
+    els.loginSubmit.textContent = "Sign In";
+  }
+});
+
+// Register form
+els.registerForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  showAuthError("");
+  const name = els.registerName.value.trim();
+  const email = els.registerEmail.value.trim();
+  const password = els.registerPassword.value;
+  const confirm = els.registerConfirm.value;
+
+  if (password !== confirm) {
+    showAuthError("Passwords do not match.");
+    return;
+  }
+
+  els.registerSubmit.disabled = true;
+  els.registerSubmit.textContent = "Creating account...";
+  try {
+    const data = await apiRequest("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ name, email, password }),
+    });
+    setStoredToken(data.token);
+    els.registerPassword.value = "";
+    els.registerConfirm.value = "";
+    showAuthenticatedApp(data.user);
+    setMobileTab("home");
+    await loadTrips();
+    showToast(`Account created — welcome, ${data.user.name}!`);
+  } catch (err) {
+    showAuthError(err.message);
+  } finally {
+    els.registerSubmit.disabled = false;
+    els.registerSubmit.textContent = "Create Account";
+  }
+});
+
+// Change password form
+els.changePasswordForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const current_password = els.currentPassword.value;
+  const new_password = els.newPassword.value;
+  try {
+    const data = await apiRequest("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
+    });
+    if (data && data.token) {
+      setStoredToken(data.token);
+    }
+    els.currentPassword.value = "";
+    els.newPassword.value = "";
+    showToast("Password updated successfully");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+// Logout button
+els.logoutBtn.addEventListener("click", async () => {
+  try {
+    await apiRequest("/api/auth/logout", { method: "POST" });
+  } catch {
+    // Clear local session regardless
+  }
+  setStoredToken(null);
+  showAuthScreen();
+  showToast("Signed out");
+});
+
+// Mobile Bottom Navigation
+document.querySelectorAll("[data-mobile-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const tab = btn.getAttribute("data-mobile-tab");
+    if (tab) setMobileTab(tab);
+  });
+});
+
+// Desktop Account Modal
+if (els.accountBtn) {
+  els.accountBtn.addEventListener("click", openAccountModal);
+}
+if (els.closeAccountModalBtn) {
+  els.closeAccountModalBtn.addEventListener("click", closeAccountModal);
+}
+if (els.accountModalBackdrop) {
+  els.accountModalBackdrop.addEventListener("click", closeAccountModal);
+}
+if (els.accountNewTripBtn) {
+  els.accountNewTripBtn.addEventListener("click", () => {
+    closeAccountModal();
+    setMobileTab("home");
+    els.createTripPanel.classList.remove("hidden");
+    els.tripNameInput.focus();
+  });
+}
+
+// PWA Install Prompt
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  state.deferredInstallPrompt = e;
+  if (els.installPwaBtn) {
+    els.installPwaBtn.classList.remove("hidden");
+  }
+});
+
+if (els.installPwaBtn) {
+  els.installPwaBtn.addEventListener("click", async () => {
+    if (!state.deferredInstallPrompt) return;
+    state.deferredInstallPrompt.prompt();
+    try {
+      await state.deferredInstallPrompt.userChoice;
+    } catch {
+      // ignore
+    }
+    state.deferredInstallPrompt = null;
+    els.installPwaBtn.classList.add("hidden");
+  });
+}
+
+window.addEventListener("appinstalled", () => {
+  state.deferredInstallPrompt = null;
+  if (els.installPwaBtn) {
+    els.installPwaBtn.classList.add("hidden");
+  }
+  showToast("TripSplit installed on your device!");
+});
+
+// Service Worker Registration
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Non-fatal in restricted environments
+    });
+  });
+}
+
+// Boot: verify existing session or show login screen
+async function bootApp() {
+  bindSpotlights();
+  setSceneMode("auto");
+  try {
+    const me = await apiRequest("/api/auth/me");
+    showAuthenticatedApp(me.user);
+    await loadTrips();
+  } catch {
+    showAuthScreen();
+  }
+}
+
+bootApp();

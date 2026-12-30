@@ -9,11 +9,22 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app.auth import (
+    SESSION_COOKIE_NAME,
+    SESSION_TTL_DAYS,
+    generate_session_token,
+    hash_password,
+    hash_session_token,
+    normalize_email,
+    session_expiry_iso,
+    validate_password,
+    verify_password,
+)
 from app.db import (
     ConflictError,
     ExpenseRepository,
@@ -28,6 +39,22 @@ from app.settlement import (
 )
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+
+class RegisterRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    email: str = Field(..., min_length=3, max_length=160)
+    password: str = Field(..., min_length=6, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=160)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
 
 
 class TripCreate(BaseModel):
@@ -127,6 +154,50 @@ def create_app(repo: ExpenseRepository | None = None) -> FastAPI:
             request.app.state.repo = create_repository()
         return request.app.state.repo
 
+    def extract_session_token(request: Request) -> str | None:
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header[7:].strip()
+            if token:
+                return token
+        cookie_token = request.cookies.get(SESSION_COOKIE_NAME)
+        if cookie_token:
+            return cookie_token.strip()
+        return None
+
+    def set_session_cookie(response: Response, token: str, request: Request) -> None:
+        is_secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            max_age=SESSION_TTL_DAYS * 24 * 60 * 60,
+            httponly=True,
+            samesite="lax",
+            secure=is_secure,
+            path="/",
+        )
+
+    def clear_session_cookie(response: Response) -> None:
+        response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+
+    def get_current_user(
+        request: Request,
+        repository: ExpenseRepository = Depends(get_repo),
+    ) -> dict[str, Any]:
+        token = extract_session_token(request)
+        if not token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required. Please sign in.",
+            )
+        user = repository.get_user_by_session_token_hash(hash_session_token(token))
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session expired or invalid. Please sign in again.",
+            )
+        return user
+
     if STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -137,30 +208,155 @@ def create_app(repo: ExpenseRepository | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Frontend assets not found.")
         return FileResponse(str(index_file))
 
+    @app.get("/manifest.json", include_in_schema=False)
+    def serve_manifest():
+        manifest_file = STATIC_DIR / "manifest.json"
+        if not manifest_file.exists():
+            raise HTTPException(status_code=404, detail="Manifest not found.")
+        return FileResponse(str(manifest_file), media_type="application/manifest+json")
+
+    @app.get("/sw.js", include_in_schema=False)
+    def serve_sw():
+        sw_file = STATIC_DIR / "sw.js"
+        if not sw_file.exists():
+            raise HTTPException(status_code=404, detail="Service worker not found.")
+        return FileResponse(
+            str(sw_file),
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache"},
+        )
+
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    # =========================================================
+    # Authentication Endpoints
+    # =========================================================
+    @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
+    def register(
+        payload: RegisterRequest,
+        request: Request,
+        response: Response,
+        repository: ExpenseRepository = Depends(get_repo),
+    ) -> dict[str, Any]:
+        name = payload.name.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Display name cannot be empty.")
+        try:
+            email = normalize_email(payload.email)
+            validate_password(payload.password)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        try:
+            user = repository.create_user(name, email, hash_password(payload.password))
+        except ConflictError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+        token = generate_session_token()
+        repository.create_session(user["id"], hash_session_token(token), session_expiry_iso())
+        set_session_cookie(response, token, request)
+        return {"user": user, "token": token}
+
+    @app.post("/api/auth/login")
+    def login(
+        payload: LoginRequest,
+        request: Request,
+        response: Response,
+        repository: ExpenseRepository = Depends(get_repo),
+    ) -> dict[str, Any]:
+        try:
+            email = normalize_email(payload.email)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        record = repository.get_user_by_email(email)
+        if not record or not verify_password(payload.password, record["password_hash"]):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid email or password.",
+            )
+
+        user = {
+            "id": record["id"],
+            "name": record["name"],
+            "email": record["email"],
+            "created_at": record["created_at"],
+        }
+        token = generate_session_token()
+        repository.create_session(user["id"], hash_session_token(token), session_expiry_iso())
+        set_session_cookie(response, token, request)
+        return {"user": user, "token": token}
+
+    @app.post("/api/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+    def logout(
+        request: Request,
+        response: Response,
+        repository: ExpenseRepository = Depends(get_repo),
+    ) -> None:
+        token = extract_session_token(request)
+        if token:
+            repository.delete_session(hash_session_token(token))
+        clear_session_cookie(response)
+
+    @app.get("/api/auth/me")
+    def get_me(current_user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+        return {"user": current_user}
+
+    @app.post("/api/auth/change-password")
+    def change_password(
+        payload: ChangePasswordRequest,
+        request: Request,
+        response: Response,
+        current_user: dict[str, Any] = Depends(get_current_user),
+        repository: ExpenseRepository = Depends(get_repo),
+    ) -> dict[str, Any]:
+        try:
+            validate_password(payload.new_password)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        record = repository.get_user_by_email(current_user["email"])
+        if not record or not verify_password(payload.current_password, record["password_hash"]):
+            raise HTTPException(status_code=400, detail="Current password is incorrect.")
+
+        repository.update_user_password(current_user["id"], hash_password(payload.new_password))
+        repository.delete_user_sessions(current_user["id"])
+
+        token = generate_session_token()
+        repository.create_session(current_user["id"], hash_session_token(token), session_expiry_iso())
+        set_session_cookie(response, token, request)
+        return {"status": "ok", "token": token}
+
+    # =========================================================
+    # Trip Endpoints (user-scoped)
+    # =========================================================
     @app.get("/api/trips")
-    def list_trips(repository: ExpenseRepository = Depends(get_repo)) -> list[dict[str, Any]]:
-        return [_format_trip_summary(t) for t in repository.list_trips()]
+    def list_trips(
+        current_user: dict[str, Any] = Depends(get_current_user),
+        repository: ExpenseRepository = Depends(get_repo),
+    ) -> list[dict[str, Any]]:
+        return [_format_trip_summary(t) for t in repository.list_trips(user_id=current_user["id"])]
 
     @app.post("/api/trips", status_code=status.HTTP_201_CREATED)
     def create_trip(
         payload: TripCreate,
+        current_user: dict[str, Any] = Depends(get_current_user),
         repository: ExpenseRepository = Depends(get_repo),
     ) -> dict[str, Any]:
         if not payload.name.strip():
             raise HTTPException(status_code=400, detail="Trip name cannot be empty.")
-        trip = repository.create_trip(payload.name)
+        trip = repository.create_trip(payload.name, user_id=current_user["id"])
         return _format_trip_summary(trip)
 
     @app.get("/api/trips/{trip_id}")
     def get_trip_detail(
         trip_id: int,
+        current_user: dict[str, Any] = Depends(get_current_user),
         repository: ExpenseRepository = Depends(get_repo),
     ) -> dict[str, Any]:
-        trip = repository.get_trip(trip_id)
+        trip = repository.get_trip(trip_id, user_id=current_user["id"])
         if not trip:
             raise HTTPException(status_code=404, detail="Trip not found.")
 
@@ -187,19 +383,23 @@ def create_app(repo: ExpenseRepository | None = None) -> FastAPI:
     @app.delete("/api/trips/{trip_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_trip(
         trip_id: int,
+        current_user: dict[str, Any] = Depends(get_current_user),
         repository: ExpenseRepository = Depends(get_repo),
     ) -> None:
-        if not repository.delete_trip(trip_id):
+        if not repository.delete_trip(trip_id, user_id=current_user["id"]):
             raise HTTPException(status_code=404, detail="Trip not found.")
 
     @app.post("/api/trips/{trip_id}/members", status_code=status.HTTP_201_CREATED)
     def add_member(
         trip_id: int,
         payload: MemberCreate,
+        current_user: dict[str, Any] = Depends(get_current_user),
         repository: ExpenseRepository = Depends(get_repo),
     ) -> dict[str, Any]:
         if not payload.name.strip():
             raise HTTPException(status_code=400, detail="Member name cannot be empty.")
+        if not repository.get_trip(trip_id, user_id=current_user["id"]):
+            raise HTTPException(status_code=404, detail="Trip not found.")
         try:
             return repository.add_member(trip_id, payload.name)
         except NotFoundError as exc:
@@ -214,8 +414,11 @@ def create_app(repo: ExpenseRepository | None = None) -> FastAPI:
     def delete_member(
         trip_id: int,
         member_id: int,
+        current_user: dict[str, Any] = Depends(get_current_user),
         repository: ExpenseRepository = Depends(get_repo),
     ) -> None:
+        if not repository.get_trip(trip_id, user_id=current_user["id"]):
+            raise HTTPException(status_code=404, detail="Trip not found.")
         try:
             deleted = repository.delete_member(trip_id, member_id)
         except ConflictError as exc:
@@ -227,12 +430,13 @@ def create_app(repo: ExpenseRepository | None = None) -> FastAPI:
     def add_expense(
         trip_id: int,
         payload: ExpenseCreate,
+        current_user: dict[str, Any] = Depends(get_current_user),
         repository: ExpenseRepository = Depends(get_repo),
     ) -> dict[str, Any]:
         if not payload.description.strip():
             raise HTTPException(status_code=400, detail="Description cannot be empty.")
 
-        trip = repository.get_trip(trip_id)
+        trip = repository.get_trip(trip_id, user_id=current_user["id"])
         if not trip:
             raise HTTPException(status_code=404, detail="Trip not found.")
 
@@ -305,17 +509,21 @@ def create_app(repo: ExpenseRepository | None = None) -> FastAPI:
     def delete_expense(
         trip_id: int,
         expense_id: int,
+        current_user: dict[str, Any] = Depends(get_current_user),
         repository: ExpenseRepository = Depends(get_repo),
     ) -> None:
+        if not repository.get_trip(trip_id, user_id=current_user["id"]):
+            raise HTTPException(status_code=404, detail="Trip not found.")
         if not repository.delete_expense(trip_id, expense_id):
             raise HTTPException(status_code=404, detail="Expense not found.")
 
     @app.get("/api/trips/{trip_id}/export.csv")
     def export_trip_csv(
         trip_id: int,
+        current_user: dict[str, Any] = Depends(get_current_user),
         repository: ExpenseRepository = Depends(get_repo),
     ) -> StreamingResponse:
-        trip = repository.get_trip(trip_id)
+        trip = repository.get_trip(trip_id, user_id=current_user["id"])
         if not trip:
             raise HTTPException(status_code=404, detail="Trip not found.")
 

@@ -10,7 +10,22 @@ A lightweight, local-first Group Expense Splitter web app built with **FastAPI**
 - Automatic **net balances** and minimal **"who pays whom"** settlement list.
 - On-disk SQLite persistence (`data/trip_split.db`) with a clean `ExpenseRepository` interface so **DuckDB** can be swapped in later.
 - One-click **CSV summary export** (summary, net balances, settlements, and expense log).
-- No auth/login and no external paid APIs.
+- **Mobile App (PWA)** experience with bottom tab navigation (`Home`, `Settle`, `Add`, `History`, `Account`), installable on Android & iOS, safe-area insets, and offline app-shell caching.
+- **User Login & Accounts** (Sign Up, Sign In, Change Password, Sign Out) with salted `scrypt` password hashing and per-user trip isolation.
+- **Cloudflare Workers + D1** deployment bundle ready in `../cloudflare/`.
+
+## Mobile & Web Login Details
+
+On first run, a starter mobile login account is created automatically (any pre-existing trips are assigned to it so no data is lost):
+
+- **Email:** `demo@tripsplit.app`
+- **Password:** `SplitRight@2026`
+
+You can change this password anytime in the **Account** tab (or click **Create Account** on the login screen to register your own user account). Override defaults with `TRIPSPLIT_DEFAULT_EMAIL`, `TRIPSPLIT_DEFAULT_PASSWORD`, and `TRIPSPLIT_DEFAULT_NAME`.
+
+## Cloudflare Deployment
+
+See [`../cloudflare/README.md`](../cloudflare/README.md) for the Cloudflare Workers + D1 deployment steps serving the exact same mobile PWA.
 
 ## Quick Start
 
