@@ -2,7 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#05070c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="TripSplit" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="/static/icons/icon-192.png" />
     <title>TripSplit — Obsidian Luxury Expense Splitter</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,7 +23,7 @@
     />
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
-  <body>
+  <body data-active-tab="home">
     <!-- Dynamic Multi-Scene Background -->
     <div class="scene-stage" aria-hidden="true">
       <div
@@ -34,6 +45,140 @@
       <div class="scene-grid"></div>
     </div>
 
+    <!-- Auth Screen (Sign In / Create Account) -->
+    <section id="auth-screen" class="auth-screen hidden" aria-label="Authentication">
+      <div class="card spotlight auth-card">
+        <div class="auth-brand">
+          <div class="brand-mark auth-mark" aria-hidden="true">₹</div>
+          <div>
+            <h1>TripSplit</h1>
+            <p class="subtitle">Mobile &amp; Web · Group Ledger</p>
+          </div>
+        </div>
+
+        <p class="auth-tagline">
+          Sign in to sync your trips, expenses, multi-payer splits, and minimal settlements across mobile and desktop.
+        </p>
+
+        <div class="segmented-control seg-full auth-tabs" role="tablist" aria-label="Account mode">
+          <button
+            type="button"
+            class="seg-btn active"
+            data-auth-mode="login"
+            role="tab"
+            aria-selected="true"
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            class="seg-btn"
+            data-auth-mode="register"
+            role="tab"
+            aria-selected="false"
+          >
+            Create Account
+          </button>
+        </div>
+
+        <div id="auth-error" class="auth-error hidden" role="alert"></div>
+
+        <!-- Login Form -->
+        <form id="login-form" class="stack-form">
+          <div class="field">
+            <label for="login-email">Email</label>
+            <input
+              id="login-email"
+              type="email"
+              autocomplete="email"
+              inputmode="email"
+              placeholder="you@example.com"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <div class="password-wrap">
+              <input
+                id="login-password"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Enter your password"
+                required
+              />
+              <button type="button" class="pw-toggle" data-toggle-pw="login-password" aria-label="Show password">
+                Show
+              </button>
+            </div>
+          </div>
+          <button id="login-submit" class="btn btn-gold btn-block btn-lg" type="submit">
+            Sign In
+          </button>
+        </form>
+
+        <!-- Register Form -->
+        <form id="register-form" class="stack-form hidden">
+          <div class="field">
+            <label for="register-name">Full Name</label>
+            <input
+              id="register-name"
+              type="text"
+              autocomplete="name"
+              placeholder="e.g., Darshan"
+              maxlength="80"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="register-email">Email</label>
+            <input
+              id="register-email"
+              type="email"
+              autocomplete="email"
+              inputmode="email"
+              placeholder="you@example.com"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="register-password">Password (min 6 characters)</label>
+            <div class="password-wrap">
+              <input
+                id="register-password"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Create a password"
+                minlength="6"
+                required
+              />
+              <button type="button" class="pw-toggle" data-toggle-pw="register-password" aria-label="Show password">
+                Show
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="register-confirm">Confirm Password</label>
+            <input
+              id="register-confirm"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Re-enter your password"
+              minlength="6"
+              required
+            />
+          </div>
+          <button id="register-submit" class="btn btn-teal btn-block btn-lg" type="submit">
+            Create Account
+          </button>
+        </form>
+
+        <div class="auth-foot">
+          <span class="muted">Installable PWA · Exact INR paise ledger</span>
+        </div>
+      </div>
+    </section>
+
+    <div id="app-shell" class="hidden">
     <header class="topbar">
       <div class="topbar-inner">
         <div class="brand">
@@ -44,7 +189,7 @@
           </div>
         </div>
 
-        <div class="scene-switcher" role="group" aria-label="Background scene">
+        <div class="scene-switcher desktop-only" role="group" aria-label="Background scene">
           <button type="button" class="scene-pill active" data-scene-btn="auto">Auto</button>
           <button type="button" class="scene-pill" data-scene-btn="coastal">Coast</button>
           <button type="button" class="scene-pill" data-scene-btn="alpine">Alpine</button>
@@ -54,8 +199,12 @@
         <div class="topbar-actions">
           <select id="trip-select" class="trip-select" aria-label="Select trip"></select>
           <button id="new-trip-btn" class="btn btn-gold" type="button">+ New Trip</button>
-          <button id="export-csv-btn" class="btn btn-glass" type="button" disabled>
+          <button id="export-csv-btn" class="btn btn-glass desktop-only" type="button" disabled>
             Export CSV
+          </button>
+          <button id="account-btn" class="btn btn-glass account-chip desktop-only" type="button" title="Account settings">
+            <span id="header-user-avatar" class="account-avatar">U</span>
+            <span id="header-user-name">Account</span>
           </button>
         </div>
       </div>
@@ -107,7 +256,7 @@
       <!-- Active trip workspace -->
       <div id="trip-workspace" class="hidden">
         <!-- Hero Command Banner -->
-        <section class="card spotlight hero-banner">
+        <section class="card spotlight hero-banner" data-mobile-section="home">
           <div class="hero-left">
             <span class="hero-kicker">
               <span class="live-dot" aria-hidden="true"></span>
@@ -133,7 +282,7 @@
         </section>
 
         <!-- Smoked-Glass Bento KPI Strip -->
-        <section class="stats-grid">
+        <section class="stats-grid" data-mobile-section="home">
           <article class="card spotlight stat-card">
             <span class="stat-icon stat-icon-teal" aria-hidden="true">👥</span>
             <div>
@@ -165,7 +314,7 @@
         </section>
 
         <!-- Futuristic Top-3 Podium + Holographic Donut + Ranked Leaderboard -->
-        <section class="card spotlight leaderboard-card">
+        <section class="card spotlight leaderboard-card" data-mobile-section="home">
           <div class="panel-header leaderboard-header">
             <div>
               <div class="title-with-dot">
@@ -248,7 +397,7 @@
         <div class="layout-grid">
           <!-- Left column: Members + Add Expense -->
           <div class="column">
-            <section class="card spotlight">
+            <section class="card spotlight" data-mobile-section="history">
               <div class="panel-header">
                 <h3>Members</h3>
                 <span id="member-count-badge" class="badge">0</span>
@@ -266,7 +415,7 @@
               <div id="members-list" class="members-list"></div>
             </section>
 
-            <section class="card spotlight">
+            <section class="card spotlight" data-mobile-section="add">
               <div class="panel-header">
                 <h3>Add Expense</h3>
                 <span class="badge badge-gold">Single or Multi-Payer</span>
@@ -375,7 +524,7 @@
             </section>
 
             <!-- Trip Pulse & Quick Split Widget (fills left column gracefully) -->
-            <section class="card spotlight pulse-card">
+            <section class="card spotlight pulse-card" data-mobile-section="home">
               <div class="panel-header">
                 <div class="title-with-dot">
                   <span class="live-dot" aria-hidden="true"></span>
@@ -448,7 +597,7 @@
 
           <!-- Right column: Settlements + Balances + Expenses -->
           <div class="column">
-            <section class="card spotlight">
+            <section class="card spotlight" data-mobile-section="settle">
               <div class="panel-header">
                 <h3>Who Pays Whom</h3>
                 <span class="badge badge-teal">Minimal transfers</span>
@@ -456,7 +605,7 @@
               <div id="settlements-list" class="settlements-list"></div>
             </section>
 
-            <section class="card spotlight">
+            <section class="card spotlight" data-mobile-section="settle">
               <div class="panel-header">
                 <h3>Net Balances</h3>
               </div>
@@ -475,7 +624,7 @@
               </div>
             </section>
 
-            <section class="card spotlight">
+            <section class="card spotlight" data-mobile-section="history">
               <div class="panel-header">
                 <h3>Expenses History</h3>
                 <span id="expense-count-badge" class="badge">0</span>
@@ -485,7 +634,104 @@
           </div>
         </div>
       </div>
+
+      <!-- Mobile Account & Settings View (also used inside Desktop Account Modal) -->
+      <section id="account-view" class="account-view" data-mobile-section="account" aria-label="Account and settings">
+        <div class="card spotlight account-card">
+          <div class="panel-header">
+            <div class="account-profile-head">
+              <span id="profile-avatar" class="profile-avatar">U</span>
+              <div>
+                <h3 id="profile-name">User</h3>
+                <p id="profile-email" class="card-subtitle">user@example.com</p>
+              </div>
+            </div>
+            <button id="close-account-modal-btn" class="btn btn-ghost btn-sm desktop-only" type="button">
+              Close
+            </button>
+          </div>
+
+          <div class="account-actions-grid">
+            <button id="account-new-trip-btn" class="btn btn-gold btn-block" type="button">
+              + Create New Trip
+            </button>
+            <button id="account-export-csv-btn" class="btn btn-glass btn-block" type="button">
+              Export Trip CSV
+            </button>
+            <button id="install-pwa-btn" class="btn btn-teal btn-block hidden" type="button">
+              Install Mobile App
+            </button>
+          </div>
+
+          <div class="account-divider"><span>Background Scene</span></div>
+          <div class="scene-switcher scene-switcher-full" role="group" aria-label="Mobile background scene">
+            <button type="button" class="scene-pill active" data-scene-btn="auto">Auto</button>
+            <button type="button" class="scene-pill" data-scene-btn="coastal">Coast</button>
+            <button type="button" class="scene-pill" data-scene-btn="alpine">Alpine</button>
+            <button type="button" class="scene-pill" data-scene-btn="metropolis">Skyline</button>
+          </div>
+
+          <div class="account-divider"><span>Change Password</span></div>
+          <form id="change-password-form" class="stack-form">
+            <div class="field">
+              <label for="current-password">Current Password</label>
+              <input
+                id="current-password"
+                type="password"
+                autocomplete="current-password"
+                placeholder="Enter current password"
+                required
+              />
+            </div>
+            <div class="field">
+              <label for="new-password">New Password (min 6 characters)</label>
+              <input
+                id="new-password"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Enter new password"
+                minlength="6"
+                required
+              />
+            </div>
+            <button class="btn btn-glass btn-block" type="submit">Update Password</button>
+          </form>
+
+          <div class="account-divider"><span>Session</span></div>
+          <button id="logout-btn" class="btn btn-danger-glass btn-block" type="button">
+            Sign Out
+          </button>
+        </div>
+      </section>
     </main>
+
+    <!-- Desktop Account Modal Backdrop -->
+    <div id="account-modal-backdrop" class="modal-backdrop hidden" aria-hidden="true"></div>
+
+    <!-- Native-Style Mobile Bottom Navigation Bar -->
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile navigation">
+      <button type="button" class="nav-tab active" data-mobile-tab="home" aria-current="page">
+        <span class="nav-icon" aria-hidden="true">⌂</span>
+        <span class="nav-label">Home</span>
+      </button>
+      <button type="button" class="nav-tab" data-mobile-tab="settle">
+        <span class="nav-icon" aria-hidden="true">⇄</span>
+        <span class="nav-label">Settle</span>
+      </button>
+      <button type="button" class="nav-tab nav-tab-add" data-mobile-tab="add" aria-label="Add Expense">
+        <span class="nav-fab" aria-hidden="true">+</span>
+        <span class="nav-label">Add</span>
+      </button>
+      <button type="button" class="nav-tab" data-mobile-tab="history">
+        <span class="nav-icon" aria-hidden="true">≡</span>
+        <span class="nav-label">History</span>
+      </button>
+      <button type="button" class="nav-tab" data-mobile-tab="account">
+        <span class="nav-icon" aria-hidden="true">◉</span>
+        <span class="nav-label">Account</span>
+      </button>
+    </nav>
+    </div>
 
     <script src="/static/app.js"></script>
   </body>

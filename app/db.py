@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from app.auth import hash_password
+
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
@@ -37,19 +39,51 @@ class ExpenseRepository(ABC):
         """Create tables / indexes if they do not exist."""
 
     @abstractmethod
-    def list_trips(self) -> list[dict[str, Any]]:
-        """Return all trips with aggregate counts and total spend (paise)."""
+    def create_user(self, name: str, email: str, password_hash: str) -> dict[str, Any]:
+        """Create a new user account."""
 
     @abstractmethod
-    def create_trip(self, name: str) -> dict[str, Any]:
+    def get_user_by_email(self, email: str) -> dict[str, Any] | None:
+        """Return a user record including password_hash, or None."""
+
+    @abstractmethod
+    def get_user_by_id(self, user_id: int) -> dict[str, Any] | None:
+        """Return a public user record (without password_hash), or None."""
+
+    @abstractmethod
+    def update_user_password(self, user_id: int, new_password_hash: str) -> bool:
+        """Update a user's password hash."""
+
+    @abstractmethod
+    def create_session(self, user_id: int, token_hash: str, expires_at: str) -> None:
+        """Persist a hashed session token."""
+
+    @abstractmethod
+    def get_user_by_session_token_hash(self, token_hash: str) -> dict[str, Any] | None:
+        """Return the public user for a valid unexpired session token hash."""
+
+    @abstractmethod
+    def delete_session(self, token_hash: str) -> None:
+        """Delete a single session token."""
+
+    @abstractmethod
+    def delete_user_sessions(self, user_id: int) -> None:
+        """Revoke all sessions for a user."""
+
+    @abstractmethod
+    def list_trips(self, user_id: int | None = None) -> list[dict[str, Any]]:
+        """Return trips with aggregate counts and total spend (paise)."""
+
+    @abstractmethod
+    def create_trip(self, name: str, user_id: int | None = None) -> dict[str, Any]:
         """Create a new trip and return its record."""
 
     @abstractmethod
-    def get_trip(self, trip_id: int) -> dict[str, Any] | None:
+    def get_trip(self, trip_id: int, user_id: int | None = None) -> dict[str, Any] | None:
         """Return a trip record by id, or None if not found."""
 
     @abstractmethod
-    def delete_trip(self, trip_id: int) -> bool:
+    def delete_trip(self, trip_id: int, user_id: int | None = None) -> bool:
         """Delete a trip and its members/expenses. Return True if deleted."""
 
     @abstractmethod
@@ -86,10 +120,29 @@ class ExpenseRepository(ABC):
 
 
 SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS trips (
+CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS trips (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS members (
@@ -129,11 +182,18 @@ CREATE TABLE IF NOT EXISTS expense_payers (
     FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE RESTRICT
 );
 
+CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash);
 CREATE INDEX IF NOT EXISTS idx_members_trip_id ON members(trip_id);
 CREATE INDEX IF NOT EXISTS idx_expenses_trip_id ON expenses(trip_id);
 CREATE INDEX IF NOT EXISTS idx_expense_participants_member_id ON expense_participants(member_id);
 CREATE INDEX IF NOT EXISTS idx_expense_payers_member_id ON expense_payers(member_id);
 """
+
+
+DEFAULT_MOBILE_USER_NAME = os.getenv("TRIPSPLIT_DEFAULT_NAME", "TripSplit User")
+DEFAULT_MOBILE_USER_EMAIL = os.getenv("TRIPSPLIT_DEFAULT_EMAIL", "demo@tripsplit.app").strip().lower()
+DEFAULT_MOBILE_USER_PASSWORD = os.getenv("TRIPSPLIT_DEFAULT_PASSWORD", "SplitRight@2026")
 
 
 class SQLiteExpenseRepository(ExpenseRepository):
@@ -160,6 +220,17 @@ class SQLiteExpenseRepository(ExpenseRepository):
     def initialize(self) -> None:
         with self._connect() as conn:
             conn.executescript(SCHEMA_SQL)
+
+            # Migrate pre-existing trips table if user_id column is missing.
+            trip_cols = {
+                str(row["name"])
+                for row in conn.execute("PRAGMA table_info(trips)").fetchall()
+            }
+            if "user_id" not in trip_cols:
+                conn.execute("ALTER TABLE trips ADD COLUMN user_id INTEGER")
+
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_trips_user_id ON trips(user_id)")
+
             # Backfill expense_payers for any pre-existing single-payer rows.
             conn.execute(
                 """
@@ -172,33 +243,166 @@ class SQLiteExpenseRepository(ExpenseRepository):
                 """
             )
 
-    def list_trips(self) -> list[dict[str, Any]]:
-        query = """
-            SELECT
-                t.id,
-                t.name,
-                t.created_at,
-                (SELECT COUNT(*) FROM members m WHERE m.trip_id = t.id) AS member_count,
-                (SELECT COUNT(*) FROM expenses e WHERE e.trip_id = t.id) AS expense_count,
-                COALESCE((SELECT SUM(e.amount_paise) FROM expenses e WHERE e.trip_id = t.id), 0) AS total_paise
-            FROM trips t
-            ORDER BY t.id DESC
-        """
+            # Seed a starter mobile login account if no users exist yet.
+            user_count = int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
+            if user_count == 0:
+                created_at = _utc_now_iso()
+                cursor = conn.execute(
+                    "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                    (
+                        DEFAULT_MOBILE_USER_NAME,
+                        DEFAULT_MOBILE_USER_EMAIL,
+                        hash_password(DEFAULT_MOBILE_USER_PASSWORD),
+                        created_at,
+                    ),
+                )
+                default_user_id = int(cursor.lastrowid)
+                # Claim any legacy trips created before authentication was added.
+                conn.execute(
+                    "UPDATE trips SET user_id = ? WHERE user_id IS NULL",
+                    (default_user_id,),
+                )
+            else:
+                first_user = conn.execute(
+                    "SELECT id FROM users ORDER BY id ASC LIMIT 1"
+                ).fetchone()
+                if first_user:
+                    conn.execute(
+                        "UPDATE trips SET user_id = ? WHERE user_id IS NULL",
+                        (int(first_user["id"]),),
+                    )
+
+    def create_user(self, name: str, email: str, password_hash: str) -> dict[str, Any]:
+        clean_name = name.strip()
+        clean_email = email.strip().lower()
+        created_at = _utc_now_iso()
         with self._connect() as conn:
-            rows = conn.execute(query).fetchall()
+            try:
+                cursor = conn.execute(
+                    "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                    (clean_name, clean_email, password_hash, created_at),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise ConflictError("An account with this email already exists.") from exc
+            user_id = int(cursor.lastrowid)
+        return {
+            "id": user_id,
+            "name": clean_name,
+            "email": clean_email,
+            "created_at": created_at,
+        }
+
+    def get_user_by_email(self, email: str) -> dict[str, Any] | None:
+        clean_email = email.strip().lower()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, name, email, password_hash, created_at FROM users WHERE email = ?",
+                (clean_email,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def get_user_by_id(self, user_id: int) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, name, email, created_at FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def update_user_password(self, user_id: int, new_password_hash: str) -> bool:
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "UPDATE users SET password_hash = ? WHERE id = ?",
+                (new_password_hash, user_id),
+            )
+            return cursor.rowcount > 0
+
+    def create_session(self, user_id: int, token_hash: str, expires_at: str) -> None:
+        created_at = _utc_now_iso()
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO sessions (user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)",
+                (user_id, token_hash, expires_at, created_at),
+            )
+
+    def get_user_by_session_token_hash(self, token_hash: str) -> dict[str, Any] | None:
+        now_iso = _utc_now_iso()
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT u.id, u.name, u.email, u.created_at, s.expires_at
+                FROM sessions s
+                JOIN users u ON u.id = s.user_id
+                WHERE s.token_hash = ?
+                """,
+                (token_hash,),
+            ).fetchone()
+            if not row:
+                return None
+            if str(row["expires_at"]) <= now_iso:
+                conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+                return None
+        return {
+            "id": int(row["id"]),
+            "name": str(row["name"]),
+            "email": str(row["email"]),
+            "created_at": str(row["created_at"]),
+        }
+
+    def delete_session(self, token_hash: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+
+    def delete_user_sessions(self, user_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+    def list_trips(self, user_id: int | None = None) -> list[dict[str, Any]]:
+        if user_id is not None:
+            query = """
+                SELECT
+                    t.id,
+                    t.user_id,
+                    t.name,
+                    t.created_at,
+                    (SELECT COUNT(*) FROM members m WHERE m.trip_id = t.id) AS member_count,
+                    (SELECT COUNT(*) FROM expenses e WHERE e.trip_id = t.id) AS expense_count,
+                    COALESCE((SELECT SUM(e.amount_paise) FROM expenses e WHERE e.trip_id = t.id), 0) AS total_paise
+                FROM trips t
+                WHERE t.user_id = ?
+                ORDER BY t.id DESC
+            """
+            params: tuple[Any, ...] = (user_id,)
+        else:
+            query = """
+                SELECT
+                    t.id,
+                    t.user_id,
+                    t.name,
+                    t.created_at,
+                    (SELECT COUNT(*) FROM members m WHERE m.trip_id = t.id) AS member_count,
+                    (SELECT COUNT(*) FROM expenses e WHERE e.trip_id = t.id) AS expense_count,
+                    COALESCE((SELECT SUM(e.amount_paise) FROM expenses e WHERE e.trip_id = t.id), 0) AS total_paise
+                FROM trips t
+                ORDER BY t.id DESC
+            """
+            params = ()
+        with self._connect() as conn:
+            rows = conn.execute(query, params).fetchall()
         return [dict(row) for row in rows]
 
-    def create_trip(self, name: str) -> dict[str, Any]:
+    def create_trip(self, name: str, user_id: int | None = None) -> dict[str, Any]:
         clean_name = name.strip()
         created_at = _utc_now_iso()
         with self._connect() as conn:
             cursor = conn.execute(
-                "INSERT INTO trips (name, created_at) VALUES (?, ?)",
-                (clean_name, created_at),
+                "INSERT INTO trips (user_id, name, created_at) VALUES (?, ?, ?)",
+                (user_id, clean_name, created_at),
             )
             trip_id = int(cursor.lastrowid)
         return {
             "id": trip_id,
+            "user_id": user_id,
             "name": clean_name,
             "created_at": created_at,
             "member_count": 0,
@@ -206,17 +410,29 @@ class SQLiteExpenseRepository(ExpenseRepository):
             "total_paise": 0,
         }
 
-    def get_trip(self, trip_id: int) -> dict[str, Any] | None:
+    def get_trip(self, trip_id: int, user_id: int | None = None) -> dict[str, Any] | None:
         with self._connect() as conn:
-            row = conn.execute(
-                "SELECT id, name, created_at FROM trips WHERE id = ?",
-                (trip_id,),
-            ).fetchone()
+            if user_id is not None:
+                row = conn.execute(
+                    "SELECT id, user_id, name, created_at FROM trips WHERE id = ? AND user_id = ?",
+                    (trip_id, user_id),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT id, user_id, name, created_at FROM trips WHERE id = ?",
+                    (trip_id,),
+                ).fetchone()
         return dict(row) if row else None
 
-    def delete_trip(self, trip_id: int) -> bool:
+    def delete_trip(self, trip_id: int, user_id: int | None = None) -> bool:
         with self._connect() as conn:
-            cursor = conn.execute("DELETE FROM trips WHERE id = ?", (trip_id,))
+            if user_id is not None:
+                cursor = conn.execute(
+                    "DELETE FROM trips WHERE id = ? AND user_id = ?",
+                    (trip_id, user_id),
+                )
+            else:
+                cursor = conn.execute("DELETE FROM trips WHERE id = ?", (trip_id,))
             return cursor.rowcount > 0
 
     def list_members(self, trip_id: int) -> list[dict[str, Any]]:
