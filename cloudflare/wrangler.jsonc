@@ -1,0 +1,24 @@
+{
+	"$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+	"name": "tripsplit",
+	"main": "src/worker.js",
+	"compatibility_date": "2026-12-30",
+	"observability": {
+		"enabled": true,
+		"traces": {
+			"enabled": true
+		}
+	},
+	"assets": {
+		"directory": "../spilt/static",
+		"binding": "ASSETS",
+		"run_worker_first": true
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "tripsplit-db",
+			"database_id": "3158c51f-5493-4e5e-9d56-c926233be527"
+		}
+	]
+}
