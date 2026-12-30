@@ -8,7 +8,6 @@ const inrFormatter = new Intl.NumberFormat("en-IN", {
 });
 
 const SCENES = ["coastal", "alpine", "metropolis"];
-const SCENE_INTERVAL_MS = 12000;
 
 const PALETTE = [
   { solid: "#e6c27a", grad: "linear-gradient(90deg, #b88635 0%, #f3d697 100%)" }, // champagne gold
@@ -30,11 +29,10 @@ const state = {
   detail: null,
   payerMode: "single",
   leaderboardMode: "paid",
-  sceneMode: "auto", // "auto" | "coastal" | "alpine" | "metropolis"
+  sceneMode: "metropolis", // "coastal" | "alpine" | "metropolis"
   activeTab: "home", // mobile tab: "home" | "settle" | "add" | "history" | "account"
   deferredInstallPrompt: null,
-  currentSceneIdx: 0,
-  sceneTimer: null,
+  currentSceneIdx: 2,
   toastTimer: null,
   displayedTotals: {
     total: 0,
@@ -68,6 +66,9 @@ const els = {
   accountNewTripBtn: document.getElementById("account-new-trip-btn"),
   accountExportCsvBtn: document.getElementById("account-export-csv-btn"),
   installPwaBtn: document.getElementById("install-pwa-btn"),
+  openChangePwBtn: document.getElementById("open-change-pw-btn"),
+  cancelChangePwBtn: document.getElementById("cancel-change-pw-btn"),
+  changePasswordPanel: document.getElementById("change-password-panel"),
   changePasswordForm: document.getElementById("change-password-form"),
   currentPassword: document.getElementById("current-password"),
   newPassword: document.getElementById("new-password"),
@@ -83,6 +84,11 @@ const els = {
   emptyCreateTripForm: document.getElementById("empty-create-trip-form"),
   emptyTripNameInput: document.getElementById("empty-trip-name-input"),
   tripWorkspace: document.getElementById("trip-workspace"),
+  onboardingMemberBanner: document.getElementById("onboarding-member-banner"),
+  onboardingFocusMemberBtn: document.getElementById("onboarding-focus-member-btn"),
+  membersSection: document.getElementById("members-section"),
+  membersStepPill: document.getElementById("members-step-pill"),
+  prereqAddMemberBtn: document.getElementById("prereq-add-member-btn"),
   activeTripName: document.getElementById("active-trip-name"),
   activeTripMeta: document.getElementById("active-trip-meta"),
   heroCrownPill: document.getElementById("hero-crown-pill"),
@@ -213,21 +219,13 @@ function applyScene(sceneName) {
 }
 
 function setSceneMode(mode) {
-  state.sceneMode = mode;
+  const validMode = SCENES.includes(mode) ? mode : "metropolis";
+  state.sceneMode = validMode;
+  state.currentSceneIdx = Math.max(0, SCENES.indexOf(validMode));
   document.querySelectorAll("[data-scene-btn]").forEach((btn) => {
-    btn.classList.toggle("active", btn.getAttribute("data-scene-btn") === mode);
+    btn.classList.toggle("active", btn.getAttribute("data-scene-btn") === validMode);
   });
-  clearInterval(state.sceneTimer);
-  if (mode === "auto") {
-    applyScene(SCENES[state.currentSceneIdx]);
-    state.sceneTimer = setInterval(() => {
-      state.currentSceneIdx = (state.currentSceneIdx + 1) % SCENES.length;
-      applyScene(SCENES[state.currentSceneIdx]);
-    }, SCENE_INTERVAL_MS);
-  } else {
-    state.currentSceneIdx = Math.max(0, SCENES.indexOf(mode));
-    applyScene(mode);
-  }
+  applyScene(validMode);
 }
 
 /* =========================================================
@@ -323,6 +321,33 @@ function closeAccountModal() {
   if (!els.accountView || !els.accountModalBackdrop) return;
   els.accountView.classList.remove("modal-open");
   els.accountModalBackdrop.classList.add("hidden");
+  setChangePasswordPanelOpen(false);
+}
+
+function setChangePasswordPanelOpen(open) {
+  if (!els.changePasswordPanel || !els.openChangePwBtn) return;
+  els.changePasswordPanel.classList.toggle("hidden", !open);
+  els.openChangePwBtn.classList.toggle("hidden", open);
+  if (!open) {
+    if (els.currentPassword) els.currentPassword.value = "";
+    if (els.newPassword) els.newPassword.value = "";
+  } else if (els.currentPassword) {
+    els.currentPassword.focus();
+  }
+}
+
+function focusAddMember() {
+  if (window.innerWidth <= 768) {
+    setMobileTab("home");
+  }
+  requestAnimationFrame(() => {
+    if (els.membersSection) {
+      els.membersSection.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    if (els.memberNameInput) {
+      els.memberNameInput.focus({ preventScroll: true });
+    }
+  });
 }
 
 function showAuthenticatedApp(user) {
@@ -850,8 +875,17 @@ function renderDetail() {
       .join("");
   }
 
-  // Expense form payer & split checkboxes
+  // Expense form payer & split checkboxes + Step 1 onboarding guidance
   const hasMembers = members.length > 0;
+  if (els.onboardingMemberBanner) {
+    els.onboardingMemberBanner.classList.toggle("hidden", hasMembers);
+  }
+  if (els.membersSection) {
+    els.membersSection.classList.toggle("needs-members", !hasMembers);
+  }
+  if (els.membersStepPill) {
+    els.membersStepPill.classList.toggle("hidden", hasMembers);
+  }
   els.expensePrereq.classList.toggle("hidden", hasMembers);
   els.expenseDesc.disabled = !hasMembers;
   els.expenseAmount.disabled = !hasMembers;
@@ -1363,12 +1397,16 @@ els.loginForm.addEventListener("submit", async (e) => {
     showAuthenticatedApp(data.user);
     setMobileTab("home");
     await loadTrips();
-    showToast(`Welcome back, ${data.user.name}!`);
+    if (state.detail && state.detail.members.length === 0) {
+      showToast(`Welcome back, ${data.user.name}! Add trip members first to start logging expenses.`);
+    } else {
+      showToast(`Welcome back, ${data.user.name}!`);
+    }
   } catch (err) {
     showAuthError(err.message);
   } finally {
     els.loginSubmit.disabled = false;
-    els.loginSubmit.textContent = "Sign In";
+    els.loginSubmit.textContent = "Sign In →";
   }
 });
 
@@ -1399,14 +1437,34 @@ els.registerForm.addEventListener("submit", async (e) => {
     showAuthenticatedApp(data.user);
     setMobileTab("home");
     await loadTrips();
-    showToast(`Account created — welcome, ${data.user.name}!`);
+    if (state.detail && state.detail.members.length === 0) {
+      showToast(`Welcome, ${data.user.name}! Add trip members first to unlock expenses.`);
+    } else {
+      showToast(`Account created — welcome, ${data.user.name}!`);
+    }
   } catch (err) {
     showAuthError(err.message);
   } finally {
     els.registerSubmit.disabled = false;
-    els.registerSubmit.textContent = "Create Account";
+    els.registerSubmit.textContent = "Create Account →";
   }
 });
+
+// Single "Update Password" button toggle
+if (els.openChangePwBtn) {
+  els.openChangePwBtn.addEventListener("click", () => setChangePasswordPanelOpen(true));
+}
+if (els.cancelChangePwBtn) {
+  els.cancelChangePwBtn.addEventListener("click", () => setChangePasswordPanelOpen(false));
+}
+
+// Onboarding & Add Expense prereq jump-to-member buttons
+if (els.onboardingFocusMemberBtn) {
+  els.onboardingFocusMemberBtn.addEventListener("click", focusAddMember);
+}
+if (els.prereqAddMemberBtn) {
+  els.prereqAddMemberBtn.addEventListener("click", focusAddMember);
+}
 
 // Change password form
 els.changePasswordForm.addEventListener("submit", async (e) => {
@@ -1421,8 +1479,7 @@ els.changePasswordForm.addEventListener("submit", async (e) => {
     if (data && data.token) {
       setStoredToken(data.token);
     }
-    els.currentPassword.value = "";
-    els.newPassword.value = "";
+    setChangePasswordPanelOpen(false);
     showToast("Password updated successfully");
   } catch (err) {
     showToast(err.message, "error");
@@ -1511,7 +1568,7 @@ if ("serviceWorker" in navigator) {
 // Boot: verify existing session or show login screen
 async function bootApp() {
   bindSpotlights();
-  setSceneMode("auto");
+  setSceneMode("metropolis");
   try {
     const me = await apiRequest("/api/auth/me");
     showAuthenticatedApp(me.user);

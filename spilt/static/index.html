@@ -27,7 +27,7 @@
     <!-- Dynamic Multi-Scene Background -->
     <div class="scene-stage" aria-hidden="true">
       <div
-        class="scene-layer active"
+        class="scene-layer"
         data-scene="coastal"
         style="background-image: url('/static/images/scene_coastal.jpg')"
       ></div>
@@ -37,7 +37,7 @@
         style="background-image: url('/static/images/scene_alpine.jpg')"
       ></div>
       <div
-        class="scene-layer"
+        class="scene-layer active"
         data-scene="metropolis"
         style="background-image: url('/static/images/scene_metropolis.jpg')"
       ></div>
@@ -47,133 +47,182 @@
 
     <!-- Auth Screen (Sign In / Create Account) -->
     <section id="auth-screen" class="auth-screen hidden" aria-label="Authentication">
-      <div class="card spotlight auth-card">
-        <div class="auth-brand">
-          <div class="brand-mark auth-mark" aria-hidden="true">₹</div>
-          <div>
-            <h1>TripSplit</h1>
-            <p class="subtitle">Mobile &amp; Web · Group Ledger</p>
+      <div class="auth-orb auth-orb-gold" aria-hidden="true"></div>
+      <div class="auth-orb auth-orb-teal" aria-hidden="true"></div>
+
+      <div class="auth-shell">
+        <div class="auth-hero">
+          <div class="auth-pill">
+            <span class="live-dot" aria-hidden="true"></span>
+            Obsidian Luxury · Group Ledger
           </div>
-        </div>
+          <h2 class="auth-headline">
+            Split trips.<br />
+            <span class="auth-headline-accent">Not friendships.</span>
+          </h2>
+          <p class="auth-hero-copy">
+            Track shared expenses, multi-payer bills, and instant settlements with exact INR paise precision across mobile and desktop.
+          </p>
 
-        <p class="auth-tagline">
-          Sign in to sync your trips, expenses, multi-payer splits, and minimal settlements across mobile and desktop.
-        </p>
-
-        <div class="segmented-control seg-full auth-tabs" role="tablist" aria-label="Account mode">
-          <button
-            type="button"
-            class="seg-btn active"
-            data-auth-mode="login"
-            role="tab"
-            aria-selected="true"
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            class="seg-btn"
-            data-auth-mode="register"
-            role="tab"
-            aria-selected="false"
-          >
-            Create Account
-          </button>
-        </div>
-
-        <div id="auth-error" class="auth-error hidden" role="alert"></div>
-
-        <!-- Login Form -->
-        <form id="login-form" class="stack-form">
-          <div class="field">
-            <label for="login-email">Email</label>
-            <input
-              id="login-email"
-              type="email"
-              autocomplete="email"
-              inputmode="email"
-              placeholder="you@example.com"
-              required
-            />
-          </div>
-          <div class="field">
-            <label for="login-password">Password</label>
-            <div class="password-wrap">
-              <input
-                id="login-password"
-                type="password"
-                autocomplete="current-password"
-                placeholder="Enter your password"
-                required
-              />
-              <button type="button" class="pw-toggle" data-toggle-pw="login-password" aria-label="Show password">
-                Show
-              </button>
+          <div class="auth-features">
+            <div class="auth-feature">
+              <span class="auth-feature-icon" aria-hidden="true">⚡</span>
+              <span>Minimal transfers — fewest payments to settle up</span>
+            </div>
+            <div class="auth-feature">
+              <span class="auth-feature-icon" aria-hidden="true">👥</span>
+              <span>Single &amp; multi-payer bill splitting</span>
+            </div>
+            <div class="auth-feature">
+              <span class="auth-feature-icon" aria-hidden="true">🏆</span>
+              <span>Live Top-3 spending podium &amp; breakdown</span>
             </div>
           </div>
-          <button id="login-submit" class="btn btn-gold btn-block btn-lg" type="submit">
-            Sign In
-          </button>
-        </form>
 
-        <!-- Register Form -->
-        <form id="register-form" class="stack-form hidden">
-          <div class="field">
-            <label for="register-name">Full Name</label>
-            <input
-              id="register-name"
-              type="text"
-              autocomplete="name"
-              placeholder="e.g., Darshan"
-              maxlength="80"
-              required
-            />
+          <div class="auth-preview-card" aria-hidden="true">
+            <div class="auth-preview-top">
+              <span class="auth-preview-label">Sample Settlement</span>
+              <span class="badge badge-teal">Instant</span>
+            </div>
+            <div class="auth-preview-row">
+              <span class="auth-preview-flow">
+                <strong>Aarav</strong>
+                <span class="settlement-arrow">pays</span>
+                <strong>Priya</strong>
+              </span>
+              <span class="auth-preview-amt">₹1,250.00</span>
+            </div>
           </div>
-          <div class="field">
-            <label for="register-email">Email</label>
-            <input
-              id="register-email"
-              type="email"
-              autocomplete="email"
-              inputmode="email"
-              placeholder="you@example.com"
-              required
-            />
+        </div>
+
+        <div class="card spotlight auth-card">
+          <div class="auth-brand">
+            <div class="brand-mark auth-mark" aria-hidden="true">₹</div>
+            <div>
+              <h1>TripSplit</h1>
+              <p class="subtitle">Mobile &amp; Web · Group Ledger</p>
+            </div>
           </div>
-          <div class="field">
-            <label for="register-password">Password (min 6 characters)</label>
-            <div class="password-wrap">
+
+          <p class="auth-tagline">
+            Sign in to sync your trips, expenses, and settlements in real time.
+          </p>
+
+          <div class="segmented-control seg-full auth-tabs" role="tablist" aria-label="Account mode">
+            <button
+              type="button"
+              class="seg-btn active"
+              data-auth-mode="login"
+              role="tab"
+              aria-selected="true"
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              class="seg-btn"
+              data-auth-mode="register"
+              role="tab"
+              aria-selected="false"
+            >
+              Create Account
+            </button>
+          </div>
+
+          <div id="auth-error" class="auth-error hidden" role="alert"></div>
+
+          <!-- Login Form -->
+          <form id="login-form" class="stack-form">
+            <div class="field">
+              <label for="login-email">Email</label>
               <input
-                id="register-password"
+                id="login-email"
+                type="email"
+                autocomplete="email"
+                inputmode="email"
+                placeholder="you@example.com"
+                required
+              />
+            </div>
+            <div class="field">
+              <label for="login-password">Password</label>
+              <div class="password-wrap">
+                <input
+                  id="login-password"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Enter your password"
+                  required
+                />
+                <button type="button" class="pw-toggle" data-toggle-pw="login-password" aria-label="Show password">
+                  Show
+                </button>
+              </div>
+            </div>
+            <button id="login-submit" class="btn btn-gold btn-block btn-lg auth-submit-btn" type="submit">
+              Sign In →
+            </button>
+          </form>
+
+          <!-- Register Form -->
+          <form id="register-form" class="stack-form hidden">
+            <div class="field">
+              <label for="register-name">Full Name</label>
+              <input
+                id="register-name"
+                type="text"
+                autocomplete="name"
+                placeholder="e.g., Darshan"
+                maxlength="80"
+                required
+              />
+            </div>
+            <div class="field">
+              <label for="register-email">Email</label>
+              <input
+                id="register-email"
+                type="email"
+                autocomplete="email"
+                inputmode="email"
+                placeholder="you@example.com"
+                required
+              />
+            </div>
+            <div class="field">
+              <label for="register-password">Password (min 6 characters)</label>
+              <div class="password-wrap">
+                <input
+                  id="register-password"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder="Create a password"
+                  minlength="6"
+                  required
+                />
+                <button type="button" class="pw-toggle" data-toggle-pw="register-password" aria-label="Show password">
+                  Show
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="register-confirm">Confirm Password</label>
+              <input
+                id="register-confirm"
                 type="password"
                 autocomplete="new-password"
-                placeholder="Create a password"
+                placeholder="Re-enter your password"
                 minlength="6"
                 required
               />
-              <button type="button" class="pw-toggle" data-toggle-pw="register-password" aria-label="Show password">
-                Show
-              </button>
             </div>
-          </div>
-          <div class="field">
-            <label for="register-confirm">Confirm Password</label>
-            <input
-              id="register-confirm"
-              type="password"
-              autocomplete="new-password"
-              placeholder="Re-enter your password"
-              minlength="6"
-              required
-            />
-          </div>
-          <button id="register-submit" class="btn btn-teal btn-block btn-lg" type="submit">
-            Create Account
-          </button>
-        </form>
+            <button id="register-submit" class="btn btn-teal btn-block btn-lg auth-submit-btn" type="submit">
+              Create Account →
+            </button>
+          </form>
 
-        <div class="auth-foot">
-          <span class="muted">Installable PWA · Exact INR paise ledger</span>
+          <div class="auth-foot">
+            <span class="muted">Installable PWA · Exact INR paise ledger</span>
+          </div>
         </div>
       </div>
     </section>
@@ -190,10 +239,9 @@
         </div>
 
         <div class="scene-switcher desktop-only" role="group" aria-label="Background scene">
-          <button type="button" class="scene-pill active" data-scene-btn="auto">Auto</button>
           <button type="button" class="scene-pill" data-scene-btn="coastal">Coast</button>
           <button type="button" class="scene-pill" data-scene-btn="alpine">Alpine</button>
-          <button type="button" class="scene-pill" data-scene-btn="metropolis">Skyline</button>
+          <button type="button" class="scene-pill active" data-scene-btn="metropolis">Skyline</button>
         </div>
 
         <div class="topbar-actions">
@@ -255,6 +303,20 @@
 
       <!-- Active trip workspace -->
       <div id="trip-workspace" class="hidden">
+        <!-- Step 1 Onboarding Banner (shown prominently when trip has 0 members) -->
+        <section id="onboarding-member-banner" class="card spotlight onboarding-banner hidden" data-mobile-section="home" role="status">
+          <div class="onboarding-content">
+            <span class="onboarding-badge">Step 1</span>
+            <div>
+              <h3>Add your trip members first</h3>
+              <p>Before adding expenses, add the people splitting this trip. Then tap <strong>+ Add</strong> to log bills.</p>
+            </div>
+          </div>
+          <button id="onboarding-focus-member-btn" class="btn btn-teal" type="button">
+            + Add Member Now
+          </button>
+        </section>
+
         <!-- Hero Command Banner -->
         <section class="card spotlight hero-banner" data-mobile-section="home">
           <div class="hero-left">
@@ -397,9 +459,12 @@
         <div class="layout-grid">
           <!-- Left column: Members + Add Expense -->
           <div class="column">
-            <section class="card spotlight" data-mobile-section="history">
+            <section id="members-section" class="card spotlight members-card" data-mobile-section="home">
               <div class="panel-header">
-                <h3>Members</h3>
+                <div class="title-with-dot">
+                  <h3>Members</h3>
+                  <span id="members-step-pill" class="badge badge-teal hidden">Start Here</span>
+                </div>
                 <span id="member-count-badge" class="badge">0</span>
               </div>
               <form id="add-member-form" class="inline-form">
@@ -420,9 +485,15 @@
                 <h3>Add Expense</h3>
                 <span class="badge badge-gold">Single or Multi-Payer</span>
               </div>
-              <p id="expense-prereq" class="hint hidden">
-                Add at least one member above before logging an expense.
-              </p>
+              <div id="expense-prereq" class="prereq-callout hidden" role="alert">
+                <div class="prereq-text">
+                  <strong>Add members first to unlock expenses</strong>
+                  <p>You need at least 1 member in this trip before you can type an expense.</p>
+                </div>
+                <button id="prereq-add-member-btn" class="btn btn-teal btn-sm" type="button">
+                  + Add Member Now
+                </button>
+              </div>
               <form id="add-expense-form" class="stack-form">
                 <div class="field">
                   <label for="expense-desc">Description</label>
@@ -665,37 +736,57 @@
 
           <div class="account-divider"><span>Background Scene</span></div>
           <div class="scene-switcher scene-switcher-full" role="group" aria-label="Mobile background scene">
-            <button type="button" class="scene-pill active" data-scene-btn="auto">Auto</button>
             <button type="button" class="scene-pill" data-scene-btn="coastal">Coast</button>
             <button type="button" class="scene-pill" data-scene-btn="alpine">Alpine</button>
-            <button type="button" class="scene-pill" data-scene-btn="metropolis">Skyline</button>
+            <button type="button" class="scene-pill active" data-scene-btn="metropolis">Skyline</button>
           </div>
 
-          <div class="account-divider"><span>Change Password</span></div>
-          <form id="change-password-form" class="stack-form">
-            <div class="field">
-              <label for="current-password">Current Password</label>
-              <input
-                id="current-password"
-                type="password"
-                autocomplete="current-password"
-                placeholder="Enter current password"
-                required
-              />
+          <div class="account-divider"><span>Security</span></div>
+          <button id="open-change-pw-btn" class="btn btn-glass btn-block" type="button">
+            Update Password
+          </button>
+          <div id="change-password-panel" class="change-pw-panel hidden">
+            <div class="change-pw-head">
+              <strong>Update Password</strong>
+              <button id="cancel-change-pw-btn" class="btn btn-ghost btn-sm" type="button">
+                ← Back
+              </button>
             </div>
-            <div class="field">
-              <label for="new-password">New Password (min 6 characters)</label>
-              <input
-                id="new-password"
-                type="password"
-                autocomplete="new-password"
-                placeholder="Enter new password"
-                minlength="6"
-                required
-              />
-            </div>
-            <button class="btn btn-glass btn-block" type="submit">Update Password</button>
-          </form>
+            <form id="change-password-form" class="stack-form">
+              <div class="field">
+                <label for="current-password">Current Password</label>
+                <div class="password-wrap">
+                  <input
+                    id="current-password"
+                    type="password"
+                    autocomplete="current-password"
+                    placeholder="Enter current password"
+                    required
+                  />
+                  <button type="button" class="pw-toggle" data-toggle-pw="current-password" aria-label="Show password">
+                    Show
+                  </button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="new-password">New Password (min 6 characters)</label>
+                <div class="password-wrap">
+                  <input
+                    id="new-password"
+                    type="password"
+                    autocomplete="new-password"
+                    placeholder="Enter new password"
+                    minlength="6"
+                    required
+                  />
+                  <button type="button" class="pw-toggle" data-toggle-pw="new-password" aria-label="Show password">
+                    Show
+                  </button>
+                </div>
+              </div>
+              <button class="btn btn-teal btn-block" type="submit">Update Password</button>
+            </form>
+          </div>
 
           <div class="account-divider"><span>Session</span></div>
           <button id="logout-btn" class="btn btn-danger-glass btn-block" type="button">
