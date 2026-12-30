@@ -408,7 +408,7 @@ export default {
           const stripped = pathname.slice("/static".length);
           return env.ASSETS.fetch(new Request(new URL(stripped, url.origin), request));
         }
-        return env.ASSETS.fetch(new Request(new URL("/index.html", url.origin), request));
+        return env.ASSETS.fetch(new Request(new URL("/", url.origin), request));
       }
 
       // Health check
